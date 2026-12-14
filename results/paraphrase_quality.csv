@@ -1,0 +1,7 @@
+round,label,total,quality_pass,pass_rate,mean_similarity,mean_length_ratio
+0,member,100,100,1.00,1.000,1.000
+0,non_member,100,100,1.00,1.000,1.000
+1,member,100,98,0.98,0.916,0.914
+1,non_member,100,92,0.92,0.908,0.899
+2,member,100,87,0.87,0.907,0.873
+2,non_member,100,88,0.88,0.895,0.865

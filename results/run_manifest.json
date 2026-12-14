@@ -1,0 +1,36 @@
+{
+  "completed_on": "2026-07-22",
+  "claim_boundary": "controlled adaptation-set membership only",
+  "git_base_commit": "d6c01faa78fb289b05a90791b24793aebe32da80",
+  "config_sha256": "8d144255f91b933bd3e71dec1cbb487fbd76423b09e010c4489d58e135cc6612",
+  "dataset": {
+    "name": "Salesforce/wikitext",
+    "config": "wikitext-2-raw-v1",
+    "split": "train",
+    "fingerprint": "5d4fb603254a7a5b"
+  },
+  "controlled_split": {
+    "members": 100,
+    "non_members": 100,
+    "duplicate_hashes": false,
+    "mean_absolute_pair_gap_words": 0.26,
+    "max_absolute_pair_gap_words": 1
+  },
+  "target_model": {
+    "name": "distilbert/distilgpt2",
+    "revision": "2290a62682d06624634c1f46a6ad5be0f47f38aa",
+    "training_seeds": [1494, 1495, 1496]
+  },
+  "paraphrase_model": {
+    "name": "humarin/chatgpt_paraphraser_on_T5_base",
+    "revision": "d3ab1136f6c3d3d2f8031d07551d2054a5372a50"
+  },
+  "semantic_model": {
+    "name": "sentence-transformers/all-MiniLM-L6-v2",
+    "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+  },
+  "scored_rows": 1800,
+  "bootstrap_samples_per_metric": 2000,
+  "training_seed_count": 3,
+  "data_seed_count": 1
+}
