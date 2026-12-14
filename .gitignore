@@ -5,7 +5,9 @@ __pycache__/
 .ruff_cache/
 .ipynb_checkpoints/
 artifacts/
+artifacts_*/
 wandb/
 *.egg-info/
 dist/
 build/
+run_*.log

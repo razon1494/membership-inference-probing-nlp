@@ -2,7 +2,7 @@
 
 An experimental framework for measuring whether semantically screened paraphrases weaken passive membership signals in causal language models.
 
-> **Project status:** controlled three-seed pilot complete. The reported evidence concerns adaptation-set membership on one fixed, length-matched split—not undocumented pretraining membership.
+> **Project status:** controlled three-seed pilot complete, with a DP-SGD defense arm added in December 2026. The reported evidence concerns adaptation-set membership on one fixed, length-matched split—not undocumented pretraining membership.
 
 ## Research question
 
@@ -46,6 +46,43 @@ Across three independently adapted target models, all-sample AUROC declined afte
 | Lowercase comparison | 0.664 ± 0.007 | 0.623 ± 0.004 | 0.612 ± 0.004 |
 
 The quality screen retained 190/200 passages after round 1 and 175/200 after round 2. The quality-screened sensitivity analysis shows the same overall weakening, but neural paraphrases can still introduce factual drift. See the [result figure and auditable tables](results/README.md).
+
+## DP-SGD defense
+
+Does differentially private fine-tuning remove the membership signal, and what does it cost? Every arm below uses the same split, the same screened paraphrases, and three training seeds (one model for the untrained reference, which is deterministic).
+
+- **Untrained reference:** DistilGPT-2 with no fine-tuning, so it holds no membership information. On this split it scores 0.42 rather than 0.50, because the member passages happen to be harder for the base model. Read every AUROC relative to this reference.
+- **Standard fine-tuning:** the pilot above (Hugging Face Trainer, 3 epochs, learning rate 5e-5, batch size 2).
+- **Schedule control:** the DP-SGD training loop with clipping and noise switched off: Poisson-sampled lots of expected size 20, 50 steps (10 epochs), AdamW at learning rate 5e-4.
+- **DP-SGD, ε = 8 and ε = 1:** the same loop with per-example gradient clipping at C = 1 and Gaussian noise (noise multiplier 1.02 and 4.34), δ = 10⁻³, calibrated with the Opacus RDP accountant. Spent budgets: ε = 7.995 and ε = 0.992. The privacy unit is one member passage.
+
+| Arm | Loss AUROC, original | Round 1 | Round 2 | Held-out perplexity | Member perplexity |
+|---|---:|---:|---:|---:|---:|
+| Untrained reference | 0.422 | 0.501 | 0.512 | 82.4 | 93.8 |
+| Standard fine-tuning | 0.829 ± 0.005 | 0.699 ± 0.002 | 0.708 ± 0.002 | 58.1 ± 0.4 | 26.6 ± 0.1 |
+| Schedule control (no DP) | 1.000 ± 0.000 | 0.992 ± 0.002 | 0.986 ± 0.002 | 1430.6 ± 55.4 | 1.25 ± 0.03 |
+| DP-SGD, ε = 8 | 0.462 ± 0.005 | 0.518 ± 0.004 | 0.536 ± 0.003 | 76.3 ± 1.3 | 79.3 ± 0.6 |
+| DP-SGD, ε = 1 | 0.436 ± 0.007 | 0.503 ± 0.004 | 0.520 ± 0.002 | 83.0 ± 1.8 | 91.3 ± 1.1 |
+
+Perplexity is token-weighted over the original passages; held-out means the non-member passages, which no arm trains on.
+
+What the defense arm shows:
+
+1. **The noise, not the schedule, removes the signal.** The DP training schedule without clipping and noise memorizes completely (AUROC 1.00, member perplexity 1.25). With clipping and noise at ε = 8, loss-attack AUROC falls to 0.46, within 0.04 of the untrained reference. Min-K%, zlib, and lowercase probes behave the same way ([`results/dp_defense_privacy.csv`](results/dp_defense_privacy.csv)).
+2. **Privacy is paid for in utility.** At ε = 8, held-out perplexity improves only from 82.4 to 76.3, against 58.1 for standard fine-tuning; at ε = 1 it does not improve at all ([`results/dp_defense_utility.csv`](results/dp_defense_utility.csv)).
+3. **Measured against the reference, paraphrasing halves the standard model's signal.** Standard fine-tuning sits 0.41 above the untrained reference on original passages and 0.20 above it after one paraphrase round. Under DP-SGD the gap is already at most 0.04 and stays there.
+
+Limits: the DP hyperparameters (learning rate, clipping bound, lot size, epochs) were fixed from a one-seed check that DP training still lowered the loss on member passages, before any attack scores were computed for the DP arms. There is one split of 100 members and 100 non-members, and the schedule control overfits badly, so the utility comparison is against standard fine-tuning, which uses a different schedule. Per-run accounting is in [`results/dp_training_manifests.json`](results/dp_training_manifests.json).
+
+Reproduce after the pilot (`pip install -e ".[dp,dev]"`):
+
+```bash
+for arm in pretrained_reference schedule_control dp_eps8 dp_eps1; do
+  python -m mia_paraphrase --config configs/$arm.json
+done
+python -m mia_paraphrase.arms --arm standard=artifacts --arm schedule_control=artifacts_schedule_control \
+  --arm dp_eps8=artifacts_dp_eps8 --arm dp_eps1=artifacts_dp_eps1 --arm pretrained=artifacts_pretrained_reference
+```
 
 ## Reproduce the experiment
 

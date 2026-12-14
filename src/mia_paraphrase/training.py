@@ -77,6 +77,27 @@ def fine_tune_target(
     }
 
 
+def save_pretrained_target(
+    member_texts: Iterable[str],
+    config: ExperimentConfig,
+    model_dir: Path,
+    training_seed: int,
+) -> dict[str, object]:
+    """Save the base model untouched: a reference arm with no membership signal."""
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    tokenizer = AutoTokenizer.from_pretrained(config.target_model)
+    model = AutoModelForCausalLM.from_pretrained(config.target_model)
+    model.save_pretrained(str(model_dir))
+    tokenizer.save_pretrained(str(model_dir))
+    return {
+        "base_model": config.target_model,
+        "training_mode": "pretrained",
+        "training_seed": training_seed,
+        "member_examples": len(list(member_texts)),
+    }
+
+
 def load_target_model(model_dir: Path):
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer

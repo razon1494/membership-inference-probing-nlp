@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import gc
+import shutil
 from collections import defaultdict
 from pathlib import Path
 from statistics import mean, stdev
@@ -10,7 +11,7 @@ from .data import build_length_matched_split, load_source_texts, summarize_split
 from .evaluation import evaluate_probe_records
 from .io_utils import read_jsonl, write_csv, write_json, write_jsonl
 from .probes import score_text
-from .training import fine_tune_target, load_target_model
+from .training import fine_tune_target, load_target_model, save_pretrained_target
 from .transforms import ParaphraseEvaluator
 
 
@@ -39,14 +40,41 @@ def prepare(config: ExperimentConfig, output_dir: Path) -> None:
     write_json(output_dir / "split_summary.json", summary)
 
 
+SHARED_FILES = (
+    "split.jsonl",
+    "split_summary.json",
+    "transformed_texts.jsonl",
+    "transformation_manifest.json",
+)
+
+
+def copy_shared_artifacts(source_dir: Path, output_dir: Path) -> None:
+    for name in SHARED_FILES:
+        source = source_dir / name
+        if not source.exists():
+            raise FileNotFoundError(f"shared artifact missing: {source}")
+        shutil.copy2(source, output_dir / name)
+
+
+def select_trainer(training_mode: str):
+    if training_mode == "standard":
+        return fine_tune_target
+    if training_mode == "pretrained":
+        return save_pretrained_target
+    from .dp_training import dp_fine_tune_target
+
+    return dp_fine_tune_target
+
+
 def train(config: ExperimentConfig, output_dir: Path) -> None:
     split = read_jsonl(output_dir / "split.jsonl")
     members = [str(sample["text"]) for sample in split if sample["label"] == "member"]
+    trainer = select_trainer(config.training_mode)
     manifests = []
     for training_seed in config.training_seeds:
         model_dir = output_dir / "target_models" / f"seed_{training_seed}"
         manifests.append(
-            fine_tune_target(
+            trainer(
                 members,
                 config,
                 model_dir=model_dir,
@@ -180,6 +208,8 @@ def run(config: ExperimentConfig, stage: str = "all") -> None:
     output_dir = Path(config.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     write_json(output_dir / "config.resolved.json", config.as_dict())
+    if config.shared_artifacts_dir:
+        copy_shared_artifacts(Path(config.shared_artifacts_dir), output_dir)
 
     stages = {
         "prepare": lambda: prepare(config, output_dir),
@@ -187,8 +217,11 @@ def run(config: ExperimentConfig, stage: str = "all") -> None:
         "transform": lambda: transform(config, output_dir),
         "evaluate": lambda: evaluate(config, output_dir),
     }
+    if config.shared_artifacts_dir and stage in ("prepare", "transform"):
+        raise ValueError("prepare and transform come from shared_artifacts_dir in this config")
     if stage == "all":
-        for action in stages.values():
-            action()
+        names = ("train", "evaluate") if config.shared_artifacts_dir else tuple(stages)
+        for name in names:
+            stages[name]()
         return
     stages[stage]()

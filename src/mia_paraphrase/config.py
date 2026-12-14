@@ -4,6 +4,8 @@ import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+TRAINING_MODES = ("standard", "dp_sgd", "schedule_control", "pretrained")
+
 
 @dataclass(frozen=True)
 class ExperimentConfig:
@@ -33,6 +35,19 @@ class ExperimentConfig:
     min_k_percent: int = 20
     bootstrap_samples: int = 2000
     output_dir: str = "artifacts"
+    # "standard": the original Trainer fine-tuning; "dp_sgd": DP-SGD fine-tuning;
+    # "schedule_control": the DP-SGD loop with clipping and noise off;
+    # "pretrained": the untrained base model, as a no-membership reference.
+    training_mode: str = "standard"
+    dp_target_epsilon: float = 8.0
+    dp_delta: float = 1e-3
+    dp_max_grad_norm: float = 1.0
+    dp_expected_batch_size: int = 20
+    dp_epochs: float = 10.0
+    dp_learning_rate: float = 5e-4
+    # Reuse the split and screened paraphrases of an earlier run so every arm
+    # is scored on identical texts.
+    shared_artifacts_dir: str = ""
 
     @classmethod
     def from_json(cls, path: str | Path) -> ExperimentConfig:
@@ -62,6 +77,17 @@ class ExperimentConfig:
             raise ValueError("minimum_generation_ratio must be positive")
         if self.maximum_generation_ratio < self.minimum_generation_ratio:
             raise ValueError("generation-ratio bounds are invalid")
+        if self.training_mode not in TRAINING_MODES:
+            raise ValueError(f"training_mode must be one of {TRAINING_MODES}")
+        if self.training_mode == "dp_sgd":
+            if self.dp_target_epsilon <= 0:
+                raise ValueError("dp_target_epsilon must be positive")
+            if not 0 < self.dp_delta < 1:
+                raise ValueError("dp_delta must be in (0, 1)")
+            if self.dp_max_grad_norm <= 0:
+                raise ValueError("dp_max_grad_norm must be positive")
+        if not 0 < self.dp_expected_batch_size <= self.samples_per_class:
+            raise ValueError("dp_expected_batch_size must be in (0, samples_per_class]")
 
     def as_dict(self) -> dict[str, object]:
         return asdict(self)

@@ -1,0 +1,6 @@
+arm,seed_count,mean_member_perplexity,sd_member_perplexity,mean_held_out_perplexity,sd_held_out_perplexity
+standard,3,26.604,0.142,58.063,0.359
+schedule_control,3,1.252,0.029,1430.559,55.436
+dp_eps8,3,79.285,0.636,76.342,1.258
+dp_eps1,3,91.325,1.057,83.033,1.791
+pretrained,1,93.791,0.0,82.361,0.0
